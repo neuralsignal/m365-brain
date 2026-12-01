@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/neuralsignal/m365-brain/compare/v1.4.0...v1.5.0) (2026-12-01)
+
+
+### Features
+
+* fold the three bundled skills into one m365-brain skill ([#439](https://github.com/neuralsignal/m365-brain/issues/439)) ([a84c996](https://github.com/neuralsignal/m365-brain/commit/a84c996e4307da9bfca552101bc879a8dea6e9fe))
+
 ## [1.4.0](https://github.com/neuralsignal/m365-brain/compare/v1.3.5...v1.4.0) (2026-11-18)
 
 
