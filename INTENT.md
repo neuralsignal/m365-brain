@@ -167,8 +167,8 @@ Bicep were present before staging began.
 - **The CLI** (`cli.py`, `commands/`) is the whole operating surface. `scripts/independence_check.sh`
   and `tests/integration/test_independence.py` drive config → auth → run → search → push →
   reconcile → status from a scratch directory, which is the stage's acceptance gate.
-- **Three bundled skills** (`skills/m365-brain-*`), package-prefixed and environmentless (ADR
-  0022), validated against the agentskills.io specification's own tool.
+- **One bundled skill** (`skills/m365-brain`), package-prefixed and environmentless (ADR
+  0022, 0025), validated against the agentskills.io specification's own tool.
 
 Deferred, deliberately, and named here rather than left as a gap: no deployed service, no
 multi-writer locking, no hook timeouts or subprocess isolation, and no `index validate|delete|move`
