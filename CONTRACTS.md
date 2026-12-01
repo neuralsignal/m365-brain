@@ -656,11 +656,11 @@ call site that does not say which it wants has not decided.
 
 ### Bundled skills
 
-`skills/m365-brain-{knowledge,files,ops}` in agentskills.io format — package-prefixed names, and no
-environment of their own (ADR 0022). They shell out to the installed console script and read their
-config path from `M365_BRAIN_CONFIG`. Their contract to an adopter: every threshold and rule they
-apply is traceable to a named config key, tabulated in
-`skills/m365-brain-ops/references/config-keys.md` (ADR 0008).
+`skills/m365-brain` in agentskills.io format — package-prefixed, one skill for every verb
+(ADR 0025), and no environment of its own (ADR 0022). It shells out to the installed console script and reads its
+config path from `M365_BRAIN_CONFIG`. Its contract to an adopter: every threshold and rule it
+applies is traceable to a named config key, tabulated in
+`skills/m365-brain/references/config-keys.md` (ADR 0008).
 
 ## Invariants
 
