@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, model_validator
 
 from m365_brain.config.base import SECTION_MODEL_CONFIG
 
@@ -140,13 +140,6 @@ class VectorConfig(BaseModel):
     chunk_overlap: int
     embed_batch_size: int
     write_batch_size: int
-
-    @field_validator("cache_dir")
-    @classmethod
-    def _cache_dir_non_empty(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("index.vector.cache_dir must not be empty")
-        return value
 
     @model_validator(mode="after")
     def _overlap_below_chunk_size(self) -> VectorConfig:

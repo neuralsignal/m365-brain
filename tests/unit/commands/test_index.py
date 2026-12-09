@@ -257,3 +257,11 @@ class TestFetchModel:
         rejected = _run(runner, hash_file, "index", "fetch-model")
         assert rejected.exit_code == EXIT_CONFIG
         assert "fastembed" in rejected.output
+
+        disabled = config.model_copy(
+            update={"index": config.index.model_copy(update={"vector": vector.model_copy(update={"enabled": False})})}
+        )
+        disabled_file = _write_config(disabled, tmp_path)
+        refused = _run(runner, disabled_file, "index", "fetch-model")
+        assert refused.exit_code == EXIT_CONFIG
+        assert "enabled" in refused.output

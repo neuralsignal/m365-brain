@@ -35,7 +35,6 @@ def fetch_fastembed_model(config: VectorConfig) -> None:
     """Download the configured fastembed model into `config.cache_dir`."""
     from fastembed import TextEmbedding
 
-    Path(config.cache_dir).mkdir(parents=True, exist_ok=True)
     TextEmbedding(model_name=config.model, cache_dir=config.cache_dir, threads=config.threads, local_files_only=False)
 
 

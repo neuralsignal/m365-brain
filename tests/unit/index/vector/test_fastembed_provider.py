@@ -126,17 +126,18 @@ def test_missing_cache_dir_fails_without_downloading(provider):
     mock_cls.assert_not_called()
 
 
-def test_absent_model_in_cache_dir_raises_clear_error(provider, index_config):
-    Path(index_config.vector.cache_dir).mkdir(parents=True, exist_ok=True)
+def test_absent_model_in_cache_dir_raises_clear_error(index_config):
+    cache_dir = Path(index_config.vector.cache_dir)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    real = FastembedProvider(
+        index_config.vector.model_copy(update={"model": "BAAI/bge-small-en-v1.5", "dimensions": 384})
+    )
 
-    with (
-        patch("fastembed.TextEmbedding", side_effect=ValueError("Could not load model test-model from any source.")),
-        pytest.raises(ModelNotCachedError, match="not in cache_dir") as exc,
-    ):
-        provider.embed_query("hello")
+    with pytest.raises(ModelNotCachedError, match="not in cache_dir") as exc:
+        real.embed_query("hello")
 
-    assert index_config.vector.model in str(exc.value)
-    assert index_config.vector.cache_dir in str(exc.value)
+    assert "BAAI/bge-small-en-v1.5" in str(exc.value)
+    assert str(cache_dir) in str(exc.value)
     assert "index fetch-model" in str(exc.value)
 
 
@@ -154,7 +155,6 @@ def test_fetch_fastembed_model_downloads_into_cache_dir(index_config):
     with patch("fastembed.TextEmbedding") as mock_cls:
         fetch_fastembed_model(index_config.vector)
 
-    assert Path(index_config.vector.cache_dir).is_dir()
     mock_cls.assert_called_once_with(
         model_name=index_config.vector.model,
         cache_dir=index_config.vector.cache_dir,

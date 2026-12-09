@@ -650,11 +650,21 @@ class TestValidators:
         with pytest.raises(ConfigError, match="chunk_overlap"):
             load(tmp_path, payload)
 
-    def test_empty_vector_cache_dir_is_rejected(self, tmp_path):
+    @pytest.mark.parametrize(
+        ("keys", "expected"),
+        [
+            (("index", "vector", "cache_dir"), r"index\.vector\.cache_dir"),
+            (("vault", "root"), r"vault\.root"),
+        ],
+    )
+    def test_empty_path_key_is_rejected(self, tmp_path, keys, expected):
         payload = full_payload()
-        payload["index"]["vector"]["cache_dir"] = "   "
+        target = payload
+        for key in keys[:-1]:
+            target = target[key]
+        target[keys[-1]] = "   "
 
-        with pytest.raises(ConfigError, match=r"index\.vector\.cache_dir"):
+        with pytest.raises(ConfigError, match=expected):
             load(tmp_path, payload)
 
     def test_unknown_backend_is_rejected(self, tmp_path):
