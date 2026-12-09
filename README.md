@@ -96,6 +96,8 @@ Results go to **stdout**, logs to **stderr**, so `--json` output parses without 
 
 All configuration lives in one YAML file — or several, comma-separated and deep-merged left to right. Environment variables are expanded at load time using `${VAR_NAME}` syntax, and **a missing variable raises** rather than expanding to an empty string.
 
+The CLI uses the process environment and loads `.env` only from beside the first `--config` file, if present, without overriding existing variables. It does not search the working directory or its parents.
+
 `m365-brain init` writes the reference configuration, whose comments *are* the documentation for every key. It is packaged at `m365_brain/templates/m365-brain.yaml`; the `config/` directory in this repo holds the split fragments the Docker images merge. Rather than restate it here — a copy that rots the first time a key moves — read the file `init` produced:
 
 ```bash
