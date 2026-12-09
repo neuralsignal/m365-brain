@@ -247,3 +247,21 @@ def paths(ctx: click.Context, as_json: bool) -> None:
     lines += [f"database\t{payload['database']}", f"vault_root\t{payload['vault_root']}"]
     lines += [f"inbox.{name}\t{path}" for name, path in sorted(payload["inbox"].items())]
     emit(as_json, payload, lines)
+
+
+@index_group.command("fetch-model")
+@click.pass_context
+def fetch_model(ctx: click.Context) -> None:
+    """Download the configured fastembed embedding model into `index.vector.cache_dir`."""
+    config = require_config(ctx)
+    index = require_section(config.index, "index")
+    if not index.vector.enabled:
+        raise ConfigError("index fetch-model requires index.vector.enabled: true")
+    if index.vector.provider != "fastembed":
+        raise ConfigError(
+            f"index fetch-model requires index.vector.provider: 'fastembed', got {index.vector.provider!r}"
+        )
+    from m365_brain.index.vector.fastembed_provider import fetch_fastembed_model
+
+    fetch_fastembed_model(index.vector)
+    click.echo(f"model={index.vector.model} cache_dir={index.vector.cache_dir}")

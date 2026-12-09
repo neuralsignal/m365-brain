@@ -30,8 +30,8 @@ Stages are the ones listed in `INTENT.md` § Status and tracked in `.trellis/`.
 deep-merged left to right (dicts merge recursively; scalars and lists are replaced). `${VAR}`
 references are expanded from the environment at load time and **a missing variable raises** —
 there is no fallback value. Relative values of the path keys `base_path`, `db_path`,
-`state_file_path`, and `token_cache_path` are resolved against the *config file's* directory, not
-the process working directory.
+`cache_dir`, `state_file_path`, and `token_cache_path` are resolved against the *config file's*
+directory, not the process working directory.
 
 Validated against frozen, strict Pydantic models. A missing or mistyped key raises `ConfigError`
 naming the key. No section, and no field within a section, has a default in a function signature.

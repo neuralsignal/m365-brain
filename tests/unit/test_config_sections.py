@@ -193,6 +193,7 @@ def _index_section() -> dict:
             "provider": "hash",
             "store": "memory",
             "model": "test-model",
+            "cache_dir": "./fastembed",
             "dimensions": 8,
             "threads": 1,
             "chunk_size": 900,
@@ -363,6 +364,7 @@ class TestCompleteConfig:
         assert index.search.rrf_k == 60
         assert index.search.min_similarity == 0.55
         assert index.catalog.initial_state == "pending"
+        assert index.vector.cache_dir.endswith("fastembed")
         assert index.vector.dimensions == 8
         assert index.vector.chunk_size == 900
         assert index.vector.chunk_overlap == 120
@@ -446,6 +448,13 @@ class TestMissingAndUnknownKeys:
         del payload["index"]["vector"]["dimensions"]
 
         with pytest.raises(ConfigError, match=r"index\.vector\.dimensions"):
+            load(tmp_path, payload)
+
+    def test_missing_vector_cache_dir_names_the_key(self, tmp_path):
+        payload = full_payload()
+        del payload["index"]["vector"]["cache_dir"]
+
+        with pytest.raises(ConfigError, match=r"index\.vector\.cache_dir"):
             load(tmp_path, payload)
 
     @pytest.mark.parametrize(
@@ -546,6 +555,7 @@ class TestExpansionAndPaths:
 
         assert config.index.sqlite.path == str((config_dir / "index.db").resolve())
         assert config.vault.root == str((config_dir / "vault").resolve())
+        assert config.index.vector.cache_dir == str((config_dir / "fastembed").resolve())
         assert config.outboxes.attachment_root == str((config_dir / "attachments").resolve())
         assert str(elsewhere) not in config.index.sqlite.path
 
@@ -638,6 +648,13 @@ class TestValidators:
         payload["index"]["vector"]["chunk_overlap"] = 900
 
         with pytest.raises(ConfigError, match="chunk_overlap"):
+            load(tmp_path, payload)
+
+    def test_empty_vector_cache_dir_is_rejected(self, tmp_path):
+        payload = full_payload()
+        payload["index"]["vector"]["cache_dir"] = "   "
+
+        with pytest.raises(ConfigError, match=r"index\.vector\.cache_dir"):
             load(tmp_path, payload)
 
     def test_unknown_backend_is_rejected(self, tmp_path):

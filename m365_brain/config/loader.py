@@ -58,6 +58,7 @@ _PATH_KEYS = frozenset(
         "base_path",
         "db_path",
         "token_cache_path",
+        "cache_dir",
         "path",
         "root",
         "attachment_root",
@@ -72,7 +73,7 @@ def _resolve_paths(data: object, config_dir: Path) -> object:
     if isinstance(data, dict):
         result = {}
         for k, v in data.items():
-            if k in _PATH_KEYS and isinstance(v, str) and not Path(v).is_absolute():
+            if k in _PATH_KEYS and isinstance(v, str) and v.strip() and not Path(v).is_absolute():
                 result[k] = str((config_dir / v).resolve())
             else:
                 result[k] = _resolve_paths(v, config_dir)

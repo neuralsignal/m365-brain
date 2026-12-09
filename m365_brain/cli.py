@@ -53,6 +53,7 @@ from m365_brain.config import ConfigError, require_section
 from m365_brain.cycle import AUTH_FAILURES, Selection, run_once, select_units
 from m365_brain.daemon import run_forever
 from m365_brain.hooks import HookResolutionError
+from m365_brain.index.vector.fastembed_provider import ModelNotCachedError
 from m365_brain.logging_config import route_logs_to_stderr
 from m365_brain.manifest import ChangeManifest
 from m365_brain.schedule import read_cursor
@@ -86,6 +87,9 @@ class ExitCodeGroup(click.Group):
         except AUTH_FAILURES as exc:
             click.echo(f"authentication required: {exc}", err=True)
             raise SystemExit(EXIT_AUTH) from exc
+        except ModelNotCachedError as exc:
+            click.echo(f"error: {exc}", err=True)
+            raise SystemExit(EXIT_FAILURE) from exc
 
 
 @click.group(cls=ExitCodeGroup)

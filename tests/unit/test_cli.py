@@ -30,6 +30,7 @@ from m365_brain.commands._context import (
 )
 from m365_brain.commands.teams import parse_channel_url
 from m365_brain.config import ConfigError
+from m365_brain.index.vector.fastembed_provider import ModelNotCachedError
 from m365_brain.logging_config import _stderr_logger
 from m365_brain.m365.errors import AuthRequiredError
 from tests.conftest import load_fixture
@@ -54,6 +55,7 @@ ALL_VERBS = [
     ("index", "context"),
     ("index", "recent"),
     ("index", "paths"),
+    ("index", "fetch-model"),
     ("index", "catalog"),
     ("index", "catalog", "list"),
     ("index", "catalog", "search"),
@@ -239,6 +241,20 @@ class TestExitCodes:
         assert result.exit_code == EXIT_AUTH
         assert "authentication required" in result.output
         assert "auth login" in result.output
+
+    def test_a_missing_embedding_cache_is_one_not_a_traceback(self):
+        @click.group(cls=ExitCodeGroup)
+        def group() -> None: ...
+
+        @group.command("boom")
+        def boom() -> None:
+            raise ModelNotCachedError("embedding model 'x' is not in cache_dir '/tmp/cache'; run `index fetch-model`")
+
+        result = CliRunner().invoke(group, ["boom"])
+
+        assert result.exit_code == EXIT_FAILURE
+        assert "not in cache_dir" in result.output
+        assert "index fetch-model" in result.output
 
     def test_the_daemon_records_it_and_keeps_going_instead(self, runner, config_file, monkeypatch):
         """The other half, and the reason `get_token` raises at all. Inside a

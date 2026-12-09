@@ -14,6 +14,7 @@ import pytest
 
 from m365_brain.config.index import IndexConfig
 from m365_brain.index.vector import create_embedding_provider
+from m365_brain.index.vector.fastembed_provider import fetch_fastembed_model
 
 pytestmark = pytest.mark.integration
 
@@ -26,7 +27,9 @@ def provider(index_payload):
     index_payload["vector"]["provider"] = "fastembed"
     index_payload["vector"]["model"] = MODEL
     index_payload["vector"]["dimensions"] = DIMENSIONS
-    return create_embedding_provider(IndexConfig.model_validate(index_payload))
+    config = IndexConfig.model_validate(index_payload)
+    fetch_fastembed_model(config.vector)
+    return create_embedding_provider(config)
 
 
 def test_the_model_produces_the_configured_width(provider):

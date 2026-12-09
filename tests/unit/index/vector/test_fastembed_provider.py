@@ -10,13 +10,18 @@ so a workspace that is opened and never searched must not construct one.
 
 from __future__ import annotations
 
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
 from m365_brain.index.vector import create_embedding_provider
 from m365_brain.index.vector.base import EmbeddingProvider
-from m365_brain.index.vector.fastembed_provider import FastembedProvider
+from m365_brain.index.vector.fastembed_provider import (
+    FastembedProvider,
+    ModelNotCachedError,
+    fetch_fastembed_model,
+)
 
 
 class FakeModel:
@@ -87,7 +92,8 @@ def test_a_wrong_width_query_is_rejected_too(provider, index_config):
 
 
 def test_load_constructs_text_embedding_with_config(provider, index_config):
-    """First call to _load() imports and constructs TextEmbedding with config values."""
+    """First call to _load() imports and constructs TextEmbedding offline from cache_dir."""
+    Path(index_config.vector.cache_dir).mkdir(parents=True, exist_ok=True)
     sentinel = FakeModel(index_config.vector.dimensions)
 
     with patch("fastembed.TextEmbedding", return_value=sentinel) as mock_cls:
@@ -95,12 +101,15 @@ def test_load_constructs_text_embedding_with_config(provider, index_config):
 
     mock_cls.assert_called_once_with(
         model_name=index_config.vector.model,
+        cache_dir=index_config.vector.cache_dir,
         threads=index_config.vector.threads,
+        local_files_only=True,
     )
 
 
 def test_load_memoises_the_model(provider, index_config):
     """Second call must reuse the model, not construct another."""
+    Path(index_config.vector.cache_dir).mkdir(parents=True, exist_ok=True)
     sentinel = FakeModel(index_config.vector.dimensions)
 
     with patch("fastembed.TextEmbedding", return_value=sentinel) as mock_cls:
@@ -108,3 +117,47 @@ def test_load_memoises_the_model(provider, index_config):
         provider.embed_query("second")
 
     mock_cls.assert_called_once()
+
+
+def test_missing_cache_dir_fails_without_downloading(provider):
+    with patch("fastembed.TextEmbedding") as mock_cls, pytest.raises(ModelNotCachedError, match="index fetch-model"):
+        provider.embed_query("hello")
+
+    mock_cls.assert_not_called()
+
+
+def test_absent_model_in_cache_dir_raises_clear_error(provider, index_config):
+    Path(index_config.vector.cache_dir).mkdir(parents=True, exist_ok=True)
+
+    with (
+        patch("fastembed.TextEmbedding", side_effect=ValueError("Could not load model test-model from any source.")),
+        pytest.raises(ModelNotCachedError, match="not in cache_dir") as exc,
+    ):
+        provider.embed_query("hello")
+
+    assert index_config.vector.model in str(exc.value)
+    assert index_config.vector.cache_dir in str(exc.value)
+    assert "index fetch-model" in str(exc.value)
+
+
+def test_unsupported_model_error_is_not_masked(provider, index_config):
+    Path(index_config.vector.cache_dir).mkdir(parents=True, exist_ok=True)
+
+    with (
+        patch("fastembed.TextEmbedding", side_effect=ValueError("Model bad is not supported in TextEmbedding")),
+        pytest.raises(ValueError, match="not supported"),
+    ):
+        provider.embed_query("hello")
+
+
+def test_fetch_fastembed_model_downloads_into_cache_dir(index_config):
+    with patch("fastembed.TextEmbedding") as mock_cls:
+        fetch_fastembed_model(index_config.vector)
+
+    assert Path(index_config.vector.cache_dir).is_dir()
+    mock_cls.assert_called_once_with(
+        model_name=index_config.vector.model,
+        cache_dir=index_config.vector.cache_dir,
+        threads=index_config.vector.threads,
+        local_files_only=False,
+    )
