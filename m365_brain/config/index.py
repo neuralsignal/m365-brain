@@ -133,6 +133,7 @@ class VectorConfig(BaseModel):
     provider: Literal["fastembed", "hash"]
     store: Literal["sqlite_vec", "memory"]
     model: str
+    cache_dir: str
     dimensions: int
     threads: int
     chunk_size: int

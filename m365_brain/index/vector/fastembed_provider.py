@@ -14,9 +14,28 @@ without network access.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 from m365_brain.config.index import VectorConfig
+
+
+class ModelNotCachedError(RuntimeError):
+    """Raised when the configured embedding model is missing from `index.vector.cache_dir`."""
+
+
+def _not_cached_message(model_name: str, cache_dir: str) -> str:
+    return (
+        f"embedding model {model_name!r} is not in cache_dir {cache_dir!r}; "
+        "run `m365-brain --config <config> index fetch-model` to download it"
+    )
+
+
+def fetch_fastembed_model(config: VectorConfig) -> None:
+    """Download the configured fastembed model into `config.cache_dir`."""
+    from fastembed import TextEmbedding
+
+    TextEmbedding(model_name=config.model, cache_dir=config.cache_dir, threads=config.threads, local_files_only=False)
 
 
 class FastembedProvider:
@@ -24,6 +43,7 @@ class FastembedProvider:
 
     def __init__(self, config: VectorConfig) -> None:
         self._model_name = config.model
+        self._cache_dir = config.cache_dir
         self._threads = config.threads
         self._batch_size = config.embed_batch_size
         self._dimensions = config.dimensions
@@ -43,9 +63,21 @@ class FastembedProvider:
 
     def _load(self) -> Any:
         if self._model is None:
+            if not Path(self._cache_dir).is_dir():
+                raise ModelNotCachedError(_not_cached_message(self._model_name, self._cache_dir))
             from fastembed import TextEmbedding
 
-            self._model = TextEmbedding(model_name=self._model_name, threads=self._threads)
+            try:
+                self._model = TextEmbedding(
+                    model_name=self._model_name,
+                    cache_dir=self._cache_dir,
+                    threads=self._threads,
+                    local_files_only=True,
+                )
+            except ValueError as exc:
+                if "Could not load model" in str(exc):
+                    raise ModelNotCachedError(_not_cached_message(self._model_name, self._cache_dir)) from exc
+                raise
         return self._model
 
     def _checked(self, embeddings: list[list[float]]) -> list[list[float]]:

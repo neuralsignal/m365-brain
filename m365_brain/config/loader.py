@@ -58,6 +58,7 @@ _PATH_KEYS = frozenset(
         "base_path",
         "db_path",
         "token_cache_path",
+        "cache_dir",
         "path",
         "root",
         "attachment_root",
@@ -69,16 +70,23 @@ _PATH_KEYS = frozenset(
 
 def _resolve_paths(data: object, config_dir: Path) -> object:
     """Resolve relative path values against the config file's directory."""
+    return _resolve_node(data, config_dir, "")
+
+
+def _resolve_node(data: object, config_dir: Path, prefix: str) -> object:
     if isinstance(data, dict):
         result = {}
         for k, v in data.items():
-            if k in _PATH_KEYS and isinstance(v, str) and not Path(v).is_absolute():
-                result[k] = str((config_dir / v).resolve())
+            key_path = f"{prefix}.{k}" if prefix else k
+            if k in _PATH_KEYS and isinstance(v, str):
+                if not v.strip():
+                    raise ConfigError(f"{key_path} must not be empty")
+                result[k] = str((config_dir / v).resolve()) if not Path(v).is_absolute() else v
             else:
-                result[k] = _resolve_paths(v, config_dir)
+                result[k] = _resolve_node(v, config_dir, key_path)
         return result
     if isinstance(data, list):
-        return [_resolve_paths(item, config_dir) for item in data]
+        return [_resolve_node(item, config_dir, f"{prefix}[{index}]") for index, item in enumerate(data)]
     return data
 
 

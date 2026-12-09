@@ -69,6 +69,7 @@ entity, its observations, and every edge within `--depth` hops.
 
 ## Keep the index current
 
+    m365-brain --config "$M365_BRAIN_CONFIG" index fetch-model
     m365-brain --config "$M365_BRAIN_CONFIG" index sync
     m365-brain --config "$M365_BRAIN_CONFIG" index rebuild --yes
 

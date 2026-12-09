@@ -86,6 +86,7 @@ m365-brain --config config.yaml run --once --only email,calendar
 ### Search what was synced
 
 ```bash
+m365-brain --config config.yaml index fetch-model
 m365-brain --config config.yaml index search "quarterly review" --json
 m365-brain --config config.yaml index recent --timeframe 7d --json
 ```

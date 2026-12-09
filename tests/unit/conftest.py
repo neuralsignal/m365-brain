@@ -69,6 +69,7 @@ def index_payload_for(database_path: Path, roots: list[dict[str, object]]) -> di
             "provider": "hash",
             "store": "memory",
             "model": "test-model",
+            "cache_dir": str(database_path.parent / "fastembed"),
             "dimensions": 8,
             "threads": 1,
             "chunk_size": 900,

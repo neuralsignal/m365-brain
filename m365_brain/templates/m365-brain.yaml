@@ -299,6 +299,7 @@ index:
     provider: "fastembed" # fastembed | hash (hash is the offline fake)
     store: "sqlite_vec" # sqlite_vec | memory
     model: "BAAI/bge-small-en-v1.5"
+    cache_dir: "../state/fastembed" # persistent model cache; fill once with `index fetch-model`
     dimensions: 384 # must match the model, checked at construction
     threads: 4
     chunk_size: 900

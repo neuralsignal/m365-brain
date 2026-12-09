@@ -122,6 +122,7 @@ class TestNarrow:
                     "provider": "hash",
                     "store": "memory",
                     "model": "test-model",
+                    "cache_dir": "/tmp/fastembed",
                     "dimensions": 8,
                     "threads": 1,
                     "chunk_size": 900,
@@ -237,3 +238,30 @@ class TestContextHappyPath:
         payload = json.loads(result.stdout)
         assert payload["entity"]["title"] == "My Note"
         assert payload["entity"]["permalink"] == "note-1"
+
+
+class TestFetchModel:
+    def test_fetch_model_calls_helper_for_fastembed(self, runner, runtime_config, tmp_path):
+        from m365_brain.commands._context import EXIT_CONFIG
+
+        vector = runtime_config.index.vector.model_copy(update={"provider": "fastembed"})
+        config = runtime_config.model_copy(update={"index": runtime_config.index.model_copy(update={"vector": vector})})
+        config_file = _write_config(config, tmp_path)
+        with patch("m365_brain.index.vector.fastembed_provider.fetch_fastembed_model") as mock_fetch:
+            result = _run(runner, config_file, "index", "fetch-model")
+        assert result.exit_code == EXIT_OK, result.output
+        mock_fetch.assert_called_once()
+        assert mock_fetch.call_args.args[0].cache_dir == vector.cache_dir
+
+        hash_file = _write_config(runtime_config, tmp_path)
+        rejected = _run(runner, hash_file, "index", "fetch-model")
+        assert rejected.exit_code == EXIT_CONFIG
+        assert "fastembed" in rejected.output
+
+        disabled = config.model_copy(
+            update={"index": config.index.model_copy(update={"vector": vector.model_copy(update={"enabled": False})})}
+        )
+        disabled_file = _write_config(disabled, tmp_path)
+        refused = _run(runner, disabled_file, "index", "fetch-model")
+        assert refused.exit_code == EXIT_CONFIG
+        assert "enabled" in refused.output
