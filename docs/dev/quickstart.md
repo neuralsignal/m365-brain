@@ -49,9 +49,10 @@ M365_OWN_EMAIL=<your address>
 EOF
 ```
 
-`.env` is read from the config file's directory first, then from the working
-directory. One Entra app for everything is fine to start: point all five ids at
-the same app and give it the union of the scopes.
+Put `.env` beside the first `--config` file, or supply variables in the process
+environment. The CLI does not search the working directory or its parents.
+One Entra app for everything is fine to start: point all five ids at the same
+app and give it the union of the scopes.
 
 ## 4. Validate before you run anything
 
