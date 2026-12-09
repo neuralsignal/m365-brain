@@ -8,6 +8,7 @@ than substring-matched, because "it parses" is the property a caller depends on.
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -128,6 +129,27 @@ class TestHelp:
         output = runner.invoke(main, ["--help"]).output
         for name in ("auth", "config", "index", "outbox", "files", "teams", "vault", "run", "extract", "status"):
             assert re.search(rf"^\s+{name}\b", output, re.M), name
+
+
+class TestDotenv:
+    def test_config_verbs_do_not_probe_dotenv_above_cwd(
+        self, runner: CliRunner, config_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        parent = tmp_path / "jobs"
+        worktree = parent / "worktree"
+        worktree.mkdir(parents=True)
+        monkeypatch.chdir(worktree)
+        denied_path = str(parent.resolve() / ".env")
+        isfile = os.path.isfile
+
+        def check_file(path: str | bytes | os.PathLike | int) -> bool:
+            if path == denied_path:
+                raise PermissionError(1, "Operation not permitted", path)
+            return isfile(path)
+
+        monkeypatch.setattr(os.path, "isfile", check_file)
+        result = _run(runner, config_file, "config", "validate")
+        assert result.exit_code == EXIT_OK, result.exception or result.output
 
 
 class TestExitCodes:

@@ -25,7 +25,7 @@ from pathlib import Path
 
 import click
 import structlog
-from dotenv import find_dotenv, load_dotenv
+from dotenv import load_dotenv
 
 from m365_brain.commands import (
     auth,
@@ -100,7 +100,6 @@ def main(ctx: click.Context, config_path: str | None) -> None:
         first = Path(config_path.split(",")[0].strip()).resolve().parent / ".env"
         if first.exists():
             load_dotenv(first)
-    load_dotenv(find_dotenv(usecwd=True))
 
 
 main.add_command(auth)
