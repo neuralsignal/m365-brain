@@ -83,8 +83,43 @@ def test_a_cycle_raises_rather_than_recording_a_unit_failure(config_file):
         run_once(runtime, Selection(names=["calendar"], resync=False, ignore_schedule=True))
 
 
-def test_worker_refuses_to_start(config_file):
+# One plain-string field per section a job reads. `graph` holds only numbers, and
+# an unset `${VAR}` in a number fails validation at load, so it needs no case here.
+STRING_FIELDS = {
+    "auth": ("auth", "tenant_id"),
+    "storage": ("storage", "local", "base_path"),
+    "extractors": ("extractors", "email", "mailboxes", 0, "address"),
+    "converters": ("converters", "backends", "pdf"),
+    "index": ("index", "sqlite", "path"),
+    "vault": ("vault", "root"),
+}
+
+
+@pytest.mark.parametrize("section", sorted(STRING_FIELDS))
+def test_worker_refuses_to_start(config_file, monkeypatch, section):
+    """Every section a job reads, not only `auth`."""
     from m365_brain.worker import _require_worker_config
 
-    with pytest.raises(ConfigError, match="section 'auth'.*MSAL_CLIENT_ID"):
+    for name in MSAL_VARS:
+        monkeypatch.setenv(name, f"value-of-{name}")
+    monkeypatch.delenv("UNSET_SECTION_VAR", raising=False)
+    payload = yaml.safe_load(config_file.read_text(encoding="utf-8"))
+    *parents, leaf = STRING_FIELDS[section]
+    node = payload
+    for key in parents:
+        node = node[key]
+    node[leaf] = "${UNSET_SECTION_VAR}"
+    config_file.write_text(yaml.safe_dump(payload), encoding="utf-8")
+    with pytest.raises(ConfigError, match=f"section '{section}'.*UNSET_SECTION_VAR"):
         _require_worker_config(load_config(str(config_file)))
+
+
+def test_run_once_stops_before_any_unit_runs(config_file, monkeypatch):
+    """The startup read in `run` on its own, not the cycle backstop."""
+    calls: list[object] = []
+    monkeypatch.setattr("m365_brain.cli.build_runtime", lambda *a: calls.append(a))
+    monkeypatch.setattr("m365_brain.cli.run_once", lambda *a: calls.append(a))
+    result = CliRunner().invoke(main, ["--config", str(config_file), "run", "--once", "--only", "calendar"])
+    assert result.exit_code == EXIT_CONFIG
+    assert "MSAL_CLIENT_ID" in result.output
+    assert calls == []
