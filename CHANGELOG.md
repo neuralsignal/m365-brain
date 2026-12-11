@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.0](https://github.com/neuralsignal/m365-brain/compare/v1.4.0...v1.5.0) (2026-12-11)
+
+
+### Features
+
+* fold the three bundled skills into one m365-brain skill ([#439](https://github.com/neuralsignal/m365-brain/issues/439)) ([a84c996](https://github.com/neuralsignal/m365-brain/commit/a84c996e4307da9bfca552101bc879a8dea6e9fe))
+
+
+### Bug Fixes
+
+* expand config env vars per section, fail on read ([#443](https://github.com/neuralsignal/m365-brain/issues/443)) ([1c20a1e](https://github.com/neuralsignal/m365-brain/commit/1c20a1e4a12bb019ba3e611f64fa064313f294a6))
+* require configured offline fastembed cache_dir ([#442](https://github.com/neuralsignal/m365-brain/issues/442)) ([6582bac](https://github.com/neuralsignal/m365-brain/commit/6582bacedc499fbc08d36439105584e1e1742808))
+* scope CLI dotenv loading to config ([#441](https://github.com/neuralsignal/m365-brain/issues/441)) ([ac04bee](https://github.com/neuralsignal/m365-brain/commit/ac04bee34de9643af5bff24a2ae5c198f4bfdbbf))
+
 ## [1.4.0](https://github.com/neuralsignal/m365-brain/compare/v1.3.5...v1.4.0) (2026-11-18)
 
 
