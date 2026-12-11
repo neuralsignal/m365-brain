@@ -190,6 +190,8 @@ def _run_extractor(runtime: Runtime, client: GraphClient, unit: Unit) -> Extract
     count = 0
     try:
         updated, count = run_one(SyncRuntime(runtime.config, client, storage, ctx), state, unit.name)
+    except ConfigError:
+        raise  # a section with an unset `${VAR}` is the operator's to fix, not a unit failure to retry
     except Exception as exc:  # noqa: BLE001 -- recorded on the manifest, next unit still runs
         error = str(exc) or type(exc).__name__
         log.exception("cycle.extractor_failed", extractor=unit.name)

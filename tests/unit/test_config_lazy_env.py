@@ -65,3 +65,26 @@ def test_auth_reading_command_fails_naming_the_var(config_file, args):
     assert result.exit_code == EXIT_CONFIG
     assert "section 'auth'" in result.output
     assert "MSAL_CLIENT_ID" in result.output
+
+
+def test_run_once_exits_three_naming_the_var(config_file):
+    result = CliRunner().invoke(main, ["--config", str(config_file), "run", "--once", "--only", "calendar"])
+    assert result.exit_code == EXIT_CONFIG
+    assert "MSAL_CLIENT_ID" in result.output
+
+
+def test_a_cycle_raises_rather_than_recording_a_unit_failure(config_file):
+    """The CLI reads `auth` up front; this is the backstop for a section first read inside `run_one`."""
+    from m365_brain.commands._context import build_runtime
+    from m365_brain.cycle import Selection, run_once
+
+    runtime = build_runtime(load_config(str(config_file)))
+    with pytest.raises(ConfigError, match="MSAL_CLIENT_ID"):
+        run_once(runtime, Selection(names=["calendar"], resync=False, ignore_schedule=True))
+
+
+def test_worker_refuses_to_start(config_file):
+    from m365_brain.worker import _require_worker_config
+
+    with pytest.raises(ConfigError, match="section 'auth'.*MSAL_CLIENT_ID"):
+        _require_worker_config(load_config(str(config_file)))
