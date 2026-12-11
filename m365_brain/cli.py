@@ -185,6 +185,7 @@ def run(ctx: click.Context, once: bool, only: str | None, resync: bool, delay_st
     reads as supporting -- silently got every unit on every invocation.
     """
     config = require_config(ctx)
+    _ = config.auth, config.extractors, config.converters, config.index  # an unset `${VAR}` exits 3 here
     selection = Selection(names=comma_list(only), resync=resync, ignore_schedule=once)
     select_units(config, selection.names)  # exit 3 before anything is built
     runtime = build_runtime(config)
@@ -225,6 +226,7 @@ def extract(ctx: click.Context, only: str | None, resync: bool, dry: bool, as_js
     from m365_brain.dry_run import dry_run
 
     config = require_config(ctx)
+    _ = config.auth, config.extractors, config.converters, config.index  # an unset `${VAR}` exits 3 here
     names = comma_list(only)
 
     if dry:

@@ -28,9 +28,10 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, SecretStr, model_validator
+from pydantic import BaseModel, PrivateAttr, SecretStr, model_validator
 
 from m365_brain.config.base import SECTION_MODEL_CONFIG
+from m365_brain.config.errors import ConfigError
 from m365_brain.config.extractors import ExtractorsConfig
 from m365_brain.config.index import IndexConfig
 from m365_brain.config.ops import OpsConfig
@@ -199,6 +200,18 @@ class Config(BaseModel):
     manifest: ManifestConfig | None = None
     m365: M365Config | None = None
     ops: OpsConfig | None = None
+    _unresolved: dict[str, str] = PrivateAttr(default_factory=dict)
+    """Section name -> the error of a `${VAR}` in it that was unset at load.
+    Set by the loader. Reading such a section raises that error, so a command
+    needs only the env vars of the sections it reads: `index search` runs
+    without the `MSAL_*` refs in `auth:`, and `auth login` still fails on them."""
+
+    def __getattribute__(self, name: str) -> object:
+        if name in _SECTIONS:
+            message = object.__getattribute__(self, "__pydantic_private__")["_unresolved"].get(name)
+            if message is not None:
+                raise ConfigError(message)
+        return super().__getattribute__(name)
 
     @model_validator(mode="after")
     def _named_auth_profiles_resolve(self) -> Config:
@@ -223,3 +236,6 @@ class Config(BaseModel):
                 f"(configured: {sorted(available)}) -- unresolved: {unknown}"
             )
         return self
+
+
+_SECTIONS = frozenset(Config.model_fields)

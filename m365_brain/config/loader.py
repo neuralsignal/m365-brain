@@ -141,14 +141,34 @@ def load_config(path: str) -> Config:
     if not merged:
         raise ConfigError(f"no config data found in: {path}")
 
-    expanded = _expand_env_recursive(merged)
+    expanded, unresolved = _expand_sections(merged)
     resolved = _resolve_paths(expanded, first_config_dir)
     try:
-        return Config.model_validate(resolved)
+        config = Config.model_validate(resolved)
     except ValidationError as exc:
         # The file path matters as much as the key path: with multi-file merge
         # an operator otherwise has to guess which of them owns the bad key.
         raise ConfigError(f"invalid config in {path}: {_render(exc)}") from exc
+    config._unresolved = unresolved
+    return config
+
+
+def _expand_sections(merged: dict) -> tuple[dict, dict[str, str]]:
+    """Expand `${VAR}` per top-level section, deferring a section with an unset var.
+
+    A deferred section is validated with its `${VAR}` text left in place, so a
+    typo still fails at load, and `Config` raises the recorded error when the
+    section is read. A command that never reads it never needs its secrets.
+    """
+    expanded: dict = {}
+    unresolved: dict[str, str] = {}
+    for name, section in merged.items():
+        try:
+            expanded[name] = _expand_env_recursive(section)
+        except ConfigError as exc:
+            expanded[name] = section
+            unresolved[name] = f"config section '{name}': {exc}"
+    return expanded, unresolved
 
 
 def _render(exc: ValidationError) -> str:

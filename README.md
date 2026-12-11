@@ -95,7 +95,7 @@ Results go to **stdout**, logs to **stderr**, so `--json` output parses without 
 
 ## Configuration
 
-All configuration lives in one YAML file — or several, comma-separated and deep-merged left to right. Environment variables are expanded at load time using `${VAR_NAME}` syntax, and **a missing variable raises** rather than expanding to an empty string.
+All configuration lives in one YAML file — or several, comma-separated and deep-merged left to right. Environment variables are expanded using `${VAR_NAME}` syntax, per top-level section. A missing variable never expands to an empty string: the section that holds it raises when a command reads it, naming the section and the variable. So `index search` needs none of the `auth:` variables, while `auth login`, `config validate` and `config show` do.
 
 The CLI uses the process environment and loads `.env` only from beside the first `--config` file, if present, without overriding existing variables. It does not search the working directory or its parents.
 
@@ -112,7 +112,7 @@ Every section is strict: an unknown key is rejected, and no field anywhere has a
 
 ### Environment variables
 
-The config loader expands `${VAR_NAME}` references at load time. Required variables:
+The config loader expands `${VAR_NAME}` references per section (see above). Variables the reference config uses:
 
 | Variable | Purpose |
 |----------|---------|

@@ -45,12 +45,15 @@ def show(ctx: click.Context, as_json: bool) -> None:
     cannot. A `null` secret still serialises as `null`, so `config show` keeps
     saying which flow a config selects.
     """
-    payload = require_config(ctx).model_dump(mode="json")
+    loaded = require_config(ctx)
+    _present(loaded)  # reads every section, so an unset `${VAR}` fails here
+    payload = loaded.model_dump(mode="json")
     emit(as_json, payload, _yaml_lines(payload))
 
 
 def _present(loaded: Config) -> list[str]:
-    return [name for name, value in loaded.model_dump().items() if value is not None]
+    """Read every section by attribute, which raises on one with an unset `${VAR}`."""
+    return [name for name in Config.model_fields if getattr(loaded, name) is not None]
 
 
 def _yaml_lines(payload: dict) -> list[str]:

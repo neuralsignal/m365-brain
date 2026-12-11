@@ -440,8 +440,9 @@ class TestLoadConfig:
         )
         # Ensure the variable is not set
         os.environ.pop("NONEXISTENT_VAR_12345", None)
-        with pytest.raises(ConfigError):
-            load_config(str(config_file))
+        config = load_config(str(config_file))
+        with pytest.raises(ConfigError, match="section 'auth'.*NONEXISTENT_VAR_12345"):
+            _ = config.auth
 
     def test_paths_resolved_relative_to_config_dir(self, tmp_path):
         """Relative paths in config should resolve against the config file's directory, not CWD."""

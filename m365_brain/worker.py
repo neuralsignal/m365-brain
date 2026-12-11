@@ -37,7 +37,13 @@ log = structlog.get_logger()
 
 
 def _require_worker_config(config: Config) -> WorkerConfig:
-    """Return the worker config, raising ConfigError if not configured."""
+    """Return the worker config, raising ConfigError if not configured.
+
+    Reads every section a job reads too: a `${VAR}` unset in one raises here,
+    so the worker refuses to start instead of failing every job through
+    `_KNOWN_ERRORS`.
+    """
+    _ = config.auth, config.graph, config.storage, config.extractors, config.converters, config.index, config.vault
     if config.worker is None:
         raise ConfigError("'worker' section is required in config when running the worker")
     return config.worker

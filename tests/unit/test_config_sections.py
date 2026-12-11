@@ -540,8 +540,9 @@ class TestExpansionAndPaths:
         payload = full_payload()
         payload["index"]["sqlite"]["path"] = "./${TEST_UNSET_INDEX_VAR}"
 
-        with pytest.raises(ConfigError, match="TEST_UNSET_INDEX_VAR"):
-            load(tmp_path, payload)
+        config = load(tmp_path, payload)
+        with pytest.raises(ConfigError, match="section 'index'.*TEST_UNSET_INDEX_VAR"):
+            _ = config.index
 
     def test_paths_resolve_against_the_config_file_not_the_cwd(self, tmp_path, monkeypatch):
         config_dir = tmp_path / "conf"
