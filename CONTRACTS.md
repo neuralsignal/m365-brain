@@ -28,8 +28,11 @@ Stages are the ones listed in `INTENT.md` § Status and tracked in `.trellis/`.
 
 **Present.** One or more YAML paths, comma-separated, passed to the CLI. Multiple paths are
 deep-merged left to right (dicts merge recursively; scalars and lists are replaced). `${VAR}`
-references are expanded from the environment at load time and **a missing variable raises** —
-there is no fallback value. Relative values of the path keys `base_path`, `db_path`,
+references are expanded from the environment per top-level section. A section with an unset
+variable still loads, and **reading it raises** a `ConfigError` naming the section and the
+variable — there is no fallback value. A command therefore needs only the variables of the
+sections it reads: `index search` runs without the `auth:` secrets; `config validate` and
+`config show` read every section. Relative values of the path keys `base_path`, `db_path`,
 `cache_dir`, `state_file_path`, and `token_cache_path` are resolved against the *config file's*
 directory, not the process working directory.
 
