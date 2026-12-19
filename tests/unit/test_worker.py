@@ -21,7 +21,6 @@ from m365_brain.worker import (
     _KNOWN_ERRORS,
     StatusUpdate,
     WorkerServices,
-    _lock_key,
     _require_worker_config,
     _run_cycle,
     get_due_jobs,
@@ -34,6 +33,7 @@ from m365_brain.worker import (
     upsert_extractor_status,
     worker_loop,
 )
+from m365_brain.worker_locks import lock_key
 
 
 @pytest.fixture()
@@ -330,18 +330,18 @@ class TestRunSingleExtractor:
 
 class TestLockKey:
     def test_deterministic(self):
-        assert _lock_key(UID_1, "email") == _lock_key(UID_1, "email")
+        assert lock_key(UID_1, "email") == lock_key(UID_1, "email")
 
     def test_different_inputs_differ(self):
-        assert _lock_key(UID_1, "email") != _lock_key(UID_2, "email")
-        assert _lock_key(UID_1, "email") != _lock_key(UID_1, "calendar")
+        assert lock_key(UID_1, "email") != lock_key(UID_2, "email")
+        assert lock_key(UID_1, "email") != lock_key(UID_1, "calendar")
 
     @given(
         user_id=st.text(min_size=1, max_size=100),
         extractor=st.text(min_size=1, max_size=100),
     )
     def test_is_signed_int64(self, user_id, extractor):
-        key = _lock_key(user_id, extractor)
+        key = lock_key(user_id, extractor)
         assert -(2**63) <= key <= 2**63 - 1
 
 
@@ -484,7 +484,7 @@ class TestRequireWorkerConfig:
 class TestTryAdvisoryLock:
     def test_executes_pg_try_advisory_lock_and_returns_bool(self):
         """Executes SELECT pg_try_advisory_lock(:key) with the derived key."""
-        with patch("m365_brain.worker.Session") as mock_session_cls:
+        with patch("m365_brain.worker_locks.Session") as mock_session_cls:
             mock_session = mock_session_cls.return_value.__enter__.return_value
             mock_session.exec.return_value.one.return_value = (True,)
 
@@ -494,11 +494,11 @@ class TestTryAdvisoryLock:
         mock_session.exec.assert_called_once()
         stmt = mock_session.exec.call_args[0][0]
         assert "pg_try_advisory_lock" in str(stmt)
-        assert stmt._bindparams["key"].value == _lock_key(UID_1, "email")
+        assert stmt._bindparams["key"].value == lock_key(UID_1, "email")
 
     def test_returns_false_when_lock_unavailable(self):
         """Propagates False when the lock is already held."""
-        with patch("m365_brain.worker.Session") as mock_session_cls:
+        with patch("m365_brain.worker_locks.Session") as mock_session_cls:
             mock_session = mock_session_cls.return_value.__enter__.return_value
             mock_session.exec.return_value.one.return_value = (False,)
 
@@ -510,7 +510,7 @@ class TestTryAdvisoryLock:
 class TestReleaseAdvisoryLock:
     def test_executes_pg_advisory_unlock(self):
         """Executes SELECT pg_advisory_unlock(:key) with the derived key."""
-        with patch("m365_brain.worker.Session") as mock_session_cls:
+        with patch("m365_brain.worker_locks.Session") as mock_session_cls:
             mock_session = mock_session_cls.return_value.__enter__.return_value
 
             result = release_advisory_lock("engine-stub", UID_1, "email")
@@ -519,7 +519,7 @@ class TestReleaseAdvisoryLock:
         mock_session.exec.assert_called_once()
         stmt = mock_session.exec.call_args[0][0]
         assert "pg_advisory_unlock" in str(stmt)
-        assert stmt._bindparams["key"].value == _lock_key(UID_1, "email")
+        assert stmt._bindparams["key"].value == lock_key(UID_1, "email")
 
 
 class TestRunCycleFutureErrors:

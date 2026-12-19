@@ -23,8 +23,9 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 
 from m365_brain.config.index import IndexConfig
-from m365_brain.index.backends.base import MetadataFilter, TextQuery
-from m365_brain.index.backends.filters import catalog_matches, evaluate
+from m365_brain.index.backends.base import TextQuery
+from m365_brain.index.backends.filters import catalog_matches
+from m365_brain.index.backends.memory_match import text_row_matches
 from m365_brain.model import (
     CatalogEntry,
     CatalogQuery,
@@ -36,19 +37,6 @@ from m365_brain.model import (
     SearchHit,
     SearchPage,
 )
-
-_IGNORED_FTS_TOKENS = frozenset({"and", "or", "not", "(", ")", ""})
-
-
-def _search_tokens(fts: str) -> list[str]:
-    """Casefolded substrings to look for, with FTS5 decoration removed.
-
-    `TextQuery.fts` carries FTS5 syntax. A fake that took `telesc*` literally
-    would match nothing for anything routed through `index/search.py`, which is
-    silence rather than an error.
-    """
-    tokens = (token.strip('*()"').casefold() for token in fts.split())
-    return [token for token in tokens if token not in _IGNORED_FTS_TOKENS]
 
 
 @dataclass
@@ -184,7 +172,7 @@ class InMemoryIndexBackend:
         matched = [
             entity_id
             for entity_id, row in sorted(self._text.items())
-            if entity_id in self._entities and self._matches(entity_id, row, query)
+            if entity_id in self._entities and text_row_matches(self._entities[entity_id], row, query)
         ]
         start = (query.page - 1) * query.page_size
         hits = [
@@ -279,24 +267,3 @@ class InMemoryIndexBackend:
     def _matching(self, query: CatalogQuery) -> list[CatalogEntry]:
         rows = sorted(self._catalog.values(), key=lambda e: e.modified_at, reverse=True)
         return [row for row in rows if catalog_matches(row, query)]
-
-    def _matches(self, entity_id: int, row: tuple[str, str, str], query: TextQuery) -> bool:
-        entity = self._entities[entity_id]
-        if query.fts is not None:
-            haystack = " ".join(row).casefold()
-            if not all(token in haystack for token in _search_tokens(query.fts)):
-                return False
-        if query.entity_type is not None and entity.entity_type != query.entity_type:
-            return False
-        if query.tag is not None and query.tag not in entity.tags:
-            return False
-        return all(self._metadata_matches(entity, f) for f in query.metadata)
-
-    @staticmethod
-    def _metadata_matches(entity: Entity, metadata_filter: MetadataFilter) -> bool:
-        value: object = entity.metadata
-        for part in metadata_filter.key.split("."):
-            if not isinstance(value, dict):
-                return False
-            value = value.get(part)
-        return evaluate(value, metadata_filter)

@@ -80,6 +80,7 @@ LAYERS: dict[str, int] = {
     "sync": 6,
     "ops": 6,
     "index_step": 6,
+    "worker_locks": 6,
     # 7 -- orchestration over passes
     "cycle": 7,
     "worker": 7,
