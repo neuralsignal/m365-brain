@@ -99,6 +99,10 @@ class SqliteIndexBackend:
         with self.connect(readonly=False) as conn:
             write.rebuild_text_index(conn)
 
+    def refresh_text_index(self, entity_keys: Sequence[str]) -> None:
+        with self.connect(readonly=False) as conn:
+            write.refresh_text_index(conn, entity_keys)
+
     # -- read path --------------------------------------------------------
 
     def find_entity(self, identifier: str, by_permalink: bool) -> EntityRef | None:

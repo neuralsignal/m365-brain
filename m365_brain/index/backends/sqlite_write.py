@@ -129,18 +129,7 @@ def _unresolved_count(conn: sqlite3.Connection) -> int:
     return int(conn.execute("SELECT COUNT(*) AS n FROM relation WHERE to_entity_id IS NULL").fetchone()["n"])
 
 
-def rebuild_text_index(conn: sqlite3.Connection) -> None:
-    """Rebuild the FTS table from stored entities.
-
-    The searchable content is the concatenated observations **and** the document
-    body. Indexing the body closes the recall hole for prose-only files that
-    carry no observation lines at all; the bm25 title weight keeps curated facts
-    ranking above incidental prose.
-    """
-    conn.execute("DELETE FROM search_index")
-    conn.execute(
-        """INSERT INTO search_index (rowid, title, content, tags, type, file_path, permalink)
-           SELECT e.id, e.title,
+_FTS_ROWS_SQL = """SELECT e.id, e.title,
                   COALESCE(
                       (SELECT GROUP_CONCAT(o.category || ': ' || o.content, ' | ')
                        FROM observation o WHERE o.entity_id = e.id),
@@ -149,7 +138,45 @@ def rebuild_text_index(conn: sqlite3.Connection) -> None:
                   COALESCE(e.tags, ''),
                   e.type, e.file_path, e.permalink
            FROM entity e"""
+
+_FTS_INSERT_SQL = "INSERT INTO search_index (rowid, title, content, tags, type, file_path, permalink) "
+
+
+def rebuild_text_index(conn: sqlite3.Connection) -> None:
+    """Rewrite every FTS row from stored entities.
+
+    The searchable content is the concatenated observations **and** the document
+    body. Indexing the body closes the recall hole for prose-only files that
+    carry no observation lines at all; the bm25 title weight keeps curated facts
+    ranking above incidental prose. A sync after the first uses
+    `refresh_text_index`; this is for `--full` and for a first build.
+    """
+    conn.execute("DELETE FROM search_index")
+    conn.execute(_FTS_INSERT_SQL + _FTS_ROWS_SQL)
+
+
+def refresh_text_index(conn: sqlite3.Connection, entity_keys: Sequence[str]) -> None:
+    """Bring FTS in line after a sync: rewrite the rows of `entity_keys`, drop rows of deleted entities.
+
+    FTS rowid is the entity id, which an update keeps, so each changed entity is
+    one delete and one insert instead of a rewrite of the whole table. An entity
+    with no FTS row at all (a sync that died between upsert and refresh) is added too.
+    """
+    conn.execute("DROP TABLE IF EXISTS temp.changed_key")
+    conn.execute("CREATE TEMP TABLE changed_key (entity_key TEXT PRIMARY KEY)")
+    conn.executemany("INSERT OR IGNORE INTO changed_key VALUES (?)", [(key,) for key in entity_keys])
+    conn.execute("DELETE FROM search_index WHERE rowid NOT IN (SELECT id FROM entity)")
+    conn.execute(
+        "DELETE FROM search_index WHERE rowid IN "
+        "(SELECT e.id FROM entity e JOIN changed_key c ON c.entity_key = e.entity_key)"
     )
+    conn.execute(
+        _FTS_INSERT_SQL
+        + _FTS_ROWS_SQL
+        + " WHERE e.entity_key IN (SELECT entity_key FROM changed_key)"
+        + " OR e.id NOT IN (SELECT rowid FROM search_index)"
+    )
+    conn.execute("DROP TABLE temp.changed_key")
 
 
 def _json_or_null(value: list[str] | dict[str, object]) -> str | None:
