@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 
+from m365_brain.index.backends import sqlite_write as write
 from tests.unit.index.conftest import a_relation, an_entity, an_observation
 
 
@@ -126,3 +127,57 @@ def test_rebuild_replaces_rather_than_appends(sqlite_backend):
 
 def test_delete_of_nothing_is_not_a_query(sqlite_backend):
     assert sqlite_backend.delete_entities([]) == 0
+
+
+def _scans_per_row(conn, sql: str) -> list[str]:
+    """Plan lines that scan a table inside a correlated subquery, i.e. once per outer row."""
+    plan = conn.execute(f"EXPLAIN QUERY PLAN {sql}").fetchall()
+    parents = {row["id"]: row["parent"] for row in plan}
+    correlated = {row["id"] for row in plan if row["detail"].startswith("CORRELATED")}
+
+    def under_correlated(node: int) -> bool:
+        while node:
+            if node in correlated:
+                return True
+            node = parents.get(node, 0)
+        return False
+
+    return [row["detail"] for row in plan if row["detail"].startswith("SCAN") and under_correlated(row["parent"])]
+
+
+def test_resolve_does_not_scan_entities_once_per_unresolved_edge(sqlite_backend):
+    """Every index run retries every unresolved edge. A per-edge scan of
+    `entity` costs unresolved x entities row reads: 183 s per run on a
+    43k-entity index with 3.5k edges that never resolve."""
+    sqlite_backend.upsert_entities(
+        [an_entity(key="corpus/a.md", permalink="a", title="A", relations=[a_relation("knows", "Ghost")])]
+    )
+    statements: list[str] = []
+    with sqlite_backend.connect(readonly=False) as conn:
+        conn.set_trace_callback(statements.append)
+        write.resolve_relations(conn)
+
+    # Replay so each statement is planned against the state it actually ran in.
+    with sqlite_backend.connect(readonly=False) as replay:
+        replay.isolation_level = None
+        replay.execute("BEGIN")
+        for sql in statements:
+            if sql.split()[0].upper() in {"BEGIN", "COMMIT"}:
+                continue
+            assert _scans_per_row(replay, sql) == [], sql
+            replay.execute(sql)
+        replay.execute("ROLLBACK")
+
+
+def test_resolve_prefers_the_lowest_entity_id_on_a_name_clash(sqlite_backend):
+    sqlite_backend.upsert_entities(
+        [
+            an_entity(key="corpus/a.md", permalink="a", title="A", relations=[a_relation("knows", "Bee")]),
+            an_entity(key="corpus/b.md", permalink="b", title="Bee"),
+            an_entity(key="corpus/c.md", permalink="c", title="C", aliases=["Bee"]),
+        ]
+    )
+    sqlite_backend.resolve_relations()
+    ids = sqlite_backend.indexed_files()
+    edge = rows(sqlite_backend, "SELECT to_entity_id FROM relation")[0]
+    assert edge["to_entity_id"] == ids["corpus/b.md"].entity_id

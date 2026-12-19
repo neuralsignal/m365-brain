@@ -101,18 +101,27 @@ def resolve_relations(conn: sqlite3.Connection) -> int:
     attempted", which is not a useful number.
     """
     before = _unresolved_count(conn)
+    # One pass over `entity` into an indexed name table, then one index probe
+    # per edge. Matching inside the UPDATE scanned every entity once per
+    # unresolved edge, and edges to names without a note never resolve, so
+    # that cost recurred on every index run. MIN(id) is the first match in
+    # rowid order, which is what that scan's LIMIT 1 returned.
+    conn.execute("DROP TABLE IF EXISTS temp.entity_name")
+    conn.execute(
+        """CREATE TEMP TABLE entity_name AS
+               SELECT title AS name, id FROM entity
+               UNION ALL SELECT permalink, id FROM entity
+               UNION ALL SELECT j.value, e.id FROM entity e, json_each(e.aliases) j
+               WHERE e.aliases IS NOT NULL"""
+    )
+    conn.execute("CREATE INDEX temp.idx_entity_name ON entity_name(name, id)")
     conn.execute(
         """UPDATE relation SET to_entity_id = (
-               SELECT e.id FROM entity e
-               WHERE e.title = relation.to_name
-                  OR e.permalink = relation.to_name
-                  OR (e.aliases IS NOT NULL AND EXISTS (
-                      SELECT 1 FROM json_each(e.aliases) j WHERE j.value = relation.to_name
-                  ))
-               LIMIT 1
+               SELECT MIN(id) FROM entity_name WHERE name = relation.to_name
            )
            WHERE to_entity_id IS NULL"""
     )
+    conn.execute("DROP TABLE temp.entity_name")
     return before - _unresolved_count(conn)
 
 
