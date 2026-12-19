@@ -153,6 +153,9 @@ class InMemoryIndexBackend:
             for entity_id, entity in self._entities.items()
         }
 
+    def refresh_text_index(self, entity_keys: Sequence[str]) -> None:
+        self.rebuild_text_index()
+
     # -- read path --------------------------------------------------------
 
     def find_entity(self, identifier: str, by_permalink: bool) -> EntityRef | None:

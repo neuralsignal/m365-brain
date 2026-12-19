@@ -181,3 +181,85 @@ def test_resolve_prefers_the_lowest_entity_id_on_a_name_clash(sqlite_backend):
     ids = sqlite_backend.indexed_files()
     edge = rows(sqlite_backend, "SELECT to_entity_id FROM relation")[0]
     assert edge["to_entity_id"] == ids["corpus/b.md"].entity_id
+
+
+def _fts_rows(backend) -> list[tuple]:
+    sql = "SELECT rowid, title, content, tags, type, file_path, permalink FROM search_index ORDER BY rowid"
+    return [tuple(r) for r in rows(backend, sql)]
+
+
+def _corpus():
+    return [
+        an_entity(
+            key=f"corpus/{name}.md",
+            file_path=f"{name}.md",
+            permalink=name,
+            title=name.upper(),
+            tags=["t1"],
+            observations=[an_observation("Role", f"{name} engineer")],
+            content=f"{name} body",
+        )
+        for name in ("a", "b", "c")
+    ]
+
+
+def test_refresh_leaves_unchanged_rows_untouched(sqlite_backend):
+    """The index step used to rewrite every FTS row (20.7 s on 43,683 entities)
+    to pick up a handful of changed files."""
+    sqlite_backend.upsert_entities(_corpus())
+    sqlite_backend.rebuild_text_index()
+    with sqlite_backend.connect(readonly=False) as conn:
+        conn.execute("UPDATE search_index SET content = 'sentinel' WHERE title = 'B'")
+    changed = an_entity(key="corpus/a.md", file_path="a.md", permalink="a", title="A", content="a new body")
+    sqlite_backend.upsert_entities([changed])
+    sqlite_backend.refresh_text_index(["corpus/a.md"])
+    by_title = {r["title"]: r["content"] for r in rows(sqlite_backend, "SELECT title, content FROM search_index")}
+    assert by_title["B"] == "sentinel"
+    assert "a new body" in by_title["A"]
+
+
+def test_refresh_of_an_update_and_a_new_entity_equals_a_full_rebuild(sqlite_backend):
+    sqlite_backend.upsert_entities(_corpus())
+    sqlite_backend.rebuild_text_index()
+    updated = an_entity(
+        key="corpus/b.md",
+        file_path="b.md",
+        permalink="b",
+        title="B2",
+        tags=["t2"],
+        observations=[an_observation("Role", "analyst")],
+        content="b changed",
+    )
+    added = an_entity(key="corpus/d.md", file_path="d.md", permalink="d", title="D", content="d body")
+    sqlite_backend.upsert_entities([updated, added])
+    sqlite_backend.refresh_text_index(["corpus/b.md", "corpus/d.md"])
+    incremental = _fts_rows(sqlite_backend)
+    sqlite_backend.rebuild_text_index()
+    assert incremental == _fts_rows(sqlite_backend)
+    assert [r[1] for r in incremental] == ["A", "B2", "C", "D"]
+
+
+def test_refresh_drops_the_rows_of_deleted_entities(sqlite_backend):
+    sqlite_backend.upsert_entities(_corpus())
+    sqlite_backend.rebuild_text_index()
+    sqlite_backend.delete_entities(["corpus/b.md"])
+    sqlite_backend.refresh_text_index([])
+    incremental = _fts_rows(sqlite_backend)
+    sqlite_backend.rebuild_text_index()
+    assert incremental == _fts_rows(sqlite_backend)
+    assert [r[1] for r in incremental] == ["A", "C"]
+
+
+def test_refresh_does_not_leave_a_stale_match_for_replaced_text(sqlite_backend):
+    sqlite_backend.upsert_entities([an_entity(content="oldtoken here")])
+    sqlite_backend.rebuild_text_index()
+    sqlite_backend.upsert_entities([an_entity(content="newtoken here")])
+    sqlite_backend.refresh_text_index(["corpus/note.md"])
+    assert rows(sqlite_backend, "SELECT rowid FROM search_index WHERE search_index MATCH 'oldtoken'") == []
+    assert len(rows(sqlite_backend, "SELECT rowid FROM search_index WHERE search_index MATCH 'newtoken'")) == 1
+
+
+def test_refresh_adds_an_entity_whose_fts_row_is_missing(sqlite_backend):
+    sqlite_backend.upsert_entities(_corpus())
+    sqlite_backend.refresh_text_index([])
+    assert [r[1] for r in _fts_rows(sqlite_backend)] == ["A", "B", "C"]

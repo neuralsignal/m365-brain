@@ -93,6 +93,10 @@ class IndexBackend(Protocol):
         """Rebuild the text index from stored entities. Search reflects the last call."""
         ...
 
+    def refresh_text_index(self, entity_keys: Sequence[str]) -> None:
+        """Bring the text index in line after upserting `entity_keys` and deleting others."""
+        ...
+
     # -- read path, driven by index/{graph,search}.py ----------------------
 
     def find_entity(self, identifier: str, by_permalink: bool) -> EntityRef | None:

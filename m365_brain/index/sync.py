@@ -121,7 +121,10 @@ def sync_index(config: IndexConfig, backend: IndexBackend, full_rebuild: bool) -
     indexed, parse_errors = _parse_and_upsert(to_parse, config, backend, owners)
 
     resolved = backend.resolve_relations()
-    backend.rebuild_text_index()
+    if full_rebuild:
+        backend.rebuild_text_index()
+    else:
+        backend.refresh_text_index([key for _root, _path, key in to_parse])
 
     return SyncStats(
         total=total,
