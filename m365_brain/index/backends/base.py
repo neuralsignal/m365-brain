@@ -40,12 +40,16 @@ class MetadataFilter:
 
 @dataclass(frozen=True, slots=True)
 class TextQuery:
-    """A full-text request. `fts` is None for a filter-only listing."""
+    """A full-text request. `fts` is None for a filter-only listing.
+
+    Rows matching `archived` are left out and counted; None leaves nothing out.
+    """
 
     fts: str | None
     entity_type: str | None
     tag: str | None
     metadata: tuple[MetadataFilter, ...]
+    archived: MetadataFilter | None
     page: int
     page_size: int
 
@@ -116,7 +120,11 @@ class IndexBackend(Protocol):
         ...
 
     def text_search(self, query: TextQuery) -> SearchPage:
-        """One page of matches, plus the unpaginated total."""
+        """One page of matches, plus the unpaginated total and how many archived ones were left out."""
+        ...
+
+    def matching(self, entity_ids: Sequence[int], metadata_filter: MetadataFilter) -> set[int]:
+        """The given ids whose metadata satisfies the filter."""
         ...
 
     def recent_entities(self, updated_since: str, entity_type: str | None, limit: int) -> list[EntityRef]:

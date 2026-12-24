@@ -164,7 +164,9 @@ def test_search_page_composes_hits():
         file_path="a.md",
         updated_at="2026-08-05T00:00:00Z",
     )
-    page = SearchPage(hits=[SearchHit(entity=ref, score=1.5, snippet=None)], total=1, page=1, page_size=20)
+    page = SearchPage(
+        hits=[SearchHit(entity=ref, score=1.5, snippet=None)], total=1, archived_left_out=0, page=1, page_size=20
+    )
 
     assert page.hits[0].entity.entity_id == 1
 

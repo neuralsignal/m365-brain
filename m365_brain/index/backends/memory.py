@@ -23,9 +23,9 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 
 from m365_brain.config.index import IndexConfig
-from m365_brain.index.backends.base import TextQuery
+from m365_brain.index.backends.base import MetadataFilter, TextQuery
 from m365_brain.index.backends.filters import catalog_matches
-from m365_brain.index.backends.memory_match import text_row_matches
+from m365_brain.index.backends.memory_match import metadata_matches, text_row_matches
 from m365_brain.model import (
     CatalogEntry,
     CatalogQuery,
@@ -174,12 +174,17 @@ class InMemoryIndexBackend:
             for entity_id, row in sorted(self._text.items())
             if entity_id in self._entities and text_row_matches(self._entities[entity_id], row, query)
         ]
+        archived = self.matching(matched, query.archived) if query.archived else set()
+        matched = [entity_id for entity_id in matched if entity_id not in archived]
         start = (query.page - 1) * query.page_size
         hits = [
             SearchHit(entity=self._ref(entity_id), score=1.0, snippet=None)
             for entity_id in matched[start : start + query.page_size]
         ]
-        return SearchPage(hits=hits, total=len(matched), page=query.page, page_size=query.page_size)
+        return SearchPage(hits, len(matched), len(archived), query.page, query.page_size)
+
+    def matching(self, entity_ids: Sequence[int], metadata_filter: MetadataFilter) -> set[int]:
+        return {eid for eid in entity_ids if metadata_matches(self._entities[eid], metadata_filter)}
 
     def recent_entities(self, updated_since: str, entity_type: str | None, limit: int) -> list[EntityRef]:
         recent = self._updated_since(updated_since, entity_type)

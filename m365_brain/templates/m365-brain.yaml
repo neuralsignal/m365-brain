@@ -287,6 +287,9 @@ index:
     rrf_min_weight: 0.1 # floor on a normalized per-list weight
     vector_candidates: 100 # depth of each candidate list before fusion
     min_similarity: 0.55 # 1/(1+distance) below this is discarded
+    archived: # frontmatter that marks a retired document; search leaves it out unless --include-archived
+      key: "status"
+      value: "archived"
   catalog:
     conversion_states: ["pending", "eager", "converted", "failed", "skipped"]
     # All three must name a member of conversion_states. Registration and

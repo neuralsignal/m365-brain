@@ -20,7 +20,7 @@ def _search_tokens(fts: str) -> list[str]:
     return [token for token in tokens if token not in _IGNORED_FTS_TOKENS]
 
 
-def _metadata_matches(entity: Entity, metadata_filter: MetadataFilter) -> bool:
+def metadata_matches(entity: Entity, metadata_filter: MetadataFilter) -> bool:
     value: object = entity.metadata
     for part in metadata_filter.key.split("."):
         if not isinstance(value, dict):
@@ -38,4 +38,4 @@ def text_row_matches(entity: Entity, row: tuple[str, str, str], query: TextQuery
         return False
     if query.tag is not None and query.tag not in entity.tags:
         return False
-    return all(_metadata_matches(entity, f) for f in query.metadata)
+    return all(metadata_matches(entity, f) for f in query.metadata)

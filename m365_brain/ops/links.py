@@ -71,7 +71,9 @@ def indexed_entities(backend: IndexBackend, entity_type: str | None, page_size: 
     page = 1
     while True:
         found = backend.text_search(
-            TextQuery(fts=None, entity_type=entity_type, tag=None, metadata=(), page=page, page_size=page_size)
+            TextQuery(
+                fts=None, entity_type=entity_type, tag=None, metadata=(), archived=None, page=page, page_size=page_size
+            )
         )
         collected.extend(hit.entity for hit in found.hits)
         if not found.hits or len(collected) >= found.total:

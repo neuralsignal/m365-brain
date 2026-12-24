@@ -28,7 +28,7 @@ from m365_brain.index.backends import sqlite_catalog as catalog
 from m365_brain.index.backends import sqlite_read as read
 from m365_brain.index.backends import sqlite_schema as schema
 from m365_brain.index.backends import sqlite_write as write
-from m365_brain.index.backends.base import TextQuery
+from m365_brain.index.backends.base import MetadataFilter, TextQuery
 from m365_brain.index.backends.sqlite_connect import sqlite_connection
 from m365_brain.model import (
     CatalogEntry,
@@ -124,6 +124,10 @@ class SqliteIndexBackend:
     def text_search(self, query: TextQuery) -> SearchPage:
         with self.connect(readonly=True) as conn:
             return read.text_search(conn, query, self._config.search)
+
+    def matching(self, entity_ids: Sequence[int], metadata_filter: MetadataFilter) -> set[int]:
+        with self.connect(readonly=True) as conn:
+            return read.matching(conn, entity_ids, metadata_filter)
 
     def recent_entities(self, updated_since: str, entity_type: str | None, limit: int) -> list[EntityRef]:
         with self.connect(readonly=True) as conn:

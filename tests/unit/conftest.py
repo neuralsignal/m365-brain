@@ -57,6 +57,7 @@ def index_payload_for(database_path: Path, roots: list[dict[str, object]]) -> di
             "rrf_min_weight": 0.1,
             "vector_candidates": 100,
             "min_similarity": 0.55,
+            "archived": {"key": "status", "value": "archived"},
         },
         "catalog": {
             "conversion_states": ["pending", "eager", "converted", "failed", "skipped"],

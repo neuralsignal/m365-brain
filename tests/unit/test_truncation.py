@@ -197,6 +197,27 @@ class TestSearchLimitIsNotCappedByThePageSize:
         assert payload["returned"] == CORPUS_SIZE, "every match fits well inside the raised limit"
 
 
+class TestArchivedIsLeftOutOutLoud:
+    """An outdated document must not pass for a current one, nor an empty page for an empty corpus."""
+
+    @pytest.fixture()
+    def archived(self, runner, corpus, tmp_path):
+        (tmp_path / "vault" / "old.md").write_text("---\ntitle: Old\nstatus: archived\n---\nlighthouse\n")
+        _run(runner, corpus, "index", "sync")
+        return corpus
+
+    def test_the_answer_counts_what_it_left_out(self, runner, archived):
+        payload = json.loads(_run(runner, archived, "index", "search", "lighthouse", "--json").stdout)
+        assert (payload["results"], payload["total"], payload["archived_left_out"]) == ([], 0, 1)
+        assert "1 archived" in _run(runner, archived, "index", "search", "lighthouse").stdout
+
+    def test_the_flag_brings_it_back(self, runner, archived):
+        args = ["index", "search", "lighthouse", "--include-archived", "--json"]
+        payload = json.loads(_run(runner, archived, *args).stdout)
+        assert [row["title"] for row in payload["results"]] == ["Old"]
+        assert payload["archived_left_out"] == 0
+
+
 class TestRecentNarrowsBeforeItCaps:
     """`--type` filtered the rows *after* the limit had already picked them.
 

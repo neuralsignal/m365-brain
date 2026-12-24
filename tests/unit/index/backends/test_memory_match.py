@@ -14,7 +14,15 @@ ROW = ("Telescope", "mirror alignment", "optics")
 
 
 def a_query(**overrides) -> TextQuery:
-    fields = {"fts": None, "entity_type": None, "tag": None, "metadata": (), "page": 1, "page_size": 10}
+    fields = {
+        "fts": None,
+        "entity_type": None,
+        "tag": None,
+        "metadata": (),
+        "archived": None,
+        "page": 1,
+        "page_size": 10,
+    }
     return TextQuery(**{**fields, **overrides})
 
 
