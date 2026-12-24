@@ -9,6 +9,8 @@ protocol leaked that backend's shape and the fix belongs in `base.py`.
 
 from __future__ import annotations
 
+import pytest
+
 from m365_brain.index.backends.base import IndexBackend, MetadataFilter
 from tests.unit.index.conftest import (
     a_catalog_entry,
@@ -248,6 +250,40 @@ def test_text_search_filters_on_metadata(backend):
 
     textual = MetadataFilter(key="status", op="eq", values=("open",))
     assert _keys(backend.text_search(a_text_query(metadata=(textual,)))) == {"corpus/c.md"}
+
+
+@pytest.mark.parametrize("fts", [None, "telescope"])
+def test_text_search_leaves_out_archived_and_counts_them(backend, fts):
+    backend.upsert_entities(
+        [
+            an_entity(key="corpus/a.md", permalink="a", content="telescope", metadata={"status": "archived"}),
+            an_entity(key="corpus/b.md", permalink="b", content="telescope", metadata={"status": "open"}),
+            an_entity(key="corpus/c.md", permalink="c", content="telescope", metadata={}),
+        ]
+    )
+    backend.rebuild_text_index()
+    archived = MetadataFilter(key="status", op="eq", values=("archived",))
+
+    page = backend.text_search(a_text_query(fts=fts, archived=archived))
+
+    assert _keys(page) == {"corpus/b.md", "corpus/c.md"}
+    assert (page.total, page.archived_left_out) == (2, 1)
+    everything = backend.text_search(a_text_query(fts=fts))
+    assert (everything.total, everything.archived_left_out) == (3, 0)
+
+
+def test_matching_names_the_ids_that_satisfy_a_filter(backend):
+    backend.upsert_entities(
+        [
+            an_entity(key="corpus/a.md", permalink="a", metadata={"status": "archived"}),
+            an_entity(key="corpus/b.md", permalink="b", metadata={}),
+        ]
+    )
+    ids = {key: indexed.entity_id for key, indexed in backend.indexed_files().items()}
+    archived = MetadataFilter(key="status", op="eq", values=("archived",))
+
+    assert backend.matching(list(ids.values()), archived) == {ids["corpus/a.md"]}
+    assert backend.matching([], archived) == set()
 
 
 def test_text_search_paginates(backend):

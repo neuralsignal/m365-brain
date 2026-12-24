@@ -107,6 +107,7 @@ Options:
 - `--type TYPE` — Filter by entity type
 - `--tag TAG` — Filter by tag
 - `--field KEY=VALUE` — Metadata filter (supports `=`, `>`, `>=`, `<`, `<=`, `~` (IN), `:` (BETWEEN))
+- `--include-archived` — Also return documents marked as `index.search.archived`
 - `--search-type {text,vector,hybrid}` — Search mode (default: text)
 - `--page N` — Page number (default: 1)
 - `--page-size N` — Results per page (default: 20)

@@ -46,6 +46,10 @@ need `index.vector.enabled: true`; with it off they raise naming the key rather
 than silently falling back to full text. Query syntax (operators, field
 filters, timeframes): `references/search-syntax.md`.
 
+Archived documents are left out and counted in `archived_left_out`; add
+`--include-archived` to search them on purpose. They are outdated: never quote
+one as the current state.
+
 Each result carries `permalink`, `title`, `type`, `file_path`, `updated_at`,
 `score` and `snippet`. `permalink` is the stable identifier; `file_path` moves
 when a file moves. A search that returns nothing: retry with

@@ -23,7 +23,7 @@ from m365_brain.workspace import Workspace
 from tests.unit.conftest import index_payload_for
 from tests.unit.test_config_sections import _legacy_sections
 
-NO_FILTERS = SearchFilters(entity_type=None, tag=None, metadata=())
+NO_FILTERS = SearchFilters(entity_type=None, tag=None, metadata=(), include_archived=False)
 
 
 def write_config(tmp_path, corpus_root, **overrides) -> str:

@@ -23,7 +23,7 @@ from m365_brain.index.vector import HashEmbeddingProvider, InMemoryVectorStore
 from m365_brain.index.vector.chunking import chunk_key_for
 from m365_brain.model import Chunk, Entity
 
-NO_FILTERS = SearchFilters(entity_type=None, tag=None, metadata=())
+NO_FILTERS = SearchFilters(entity_type=None, tag=None, metadata=(), include_archived=False)
 
 BASE = Entity(
     key="corpus/a.md",
@@ -111,19 +111,25 @@ def test_text_search_with_no_query_lists_everything(harness):
 
 def test_a_type_filter_narrows_the_text_path(harness):
     harness.add(note("Alpha", entity_type="memo"), note("Beta", entity_type="note"))
-    page = harness.run(None, mode="text", filters=SearchFilters(entity_type="memo", tag=None, metadata=()))
+    page = harness.run(
+        None, mode="text", filters=SearchFilters(entity_type="memo", tag=None, metadata=(), include_archived=False)
+    )
     assert [hit.entity.title for hit in page.hits] == ["Alpha"]
 
 
 def test_a_tag_filter_narrows_the_text_path(harness):
     harness.add(note("Alpha", tags=["urgent"]), note("Beta", tags=["later"]))
-    page = harness.run(None, mode="text", filters=SearchFilters(entity_type=None, tag="urgent", metadata=()))
+    page = harness.run(
+        None, mode="text", filters=SearchFilters(entity_type=None, tag="urgent", metadata=(), include_archived=False)
+    )
     assert [hit.entity.title for hit in page.hits] == ["Alpha"]
 
 
 def test_a_metadata_filter_narrows_the_text_path(harness):
     harness.add(note("Alpha", metadata={"priority": "5"}), note("Beta", metadata={"priority": "1"}))
-    filters = SearchFilters(entity_type=None, tag=None, metadata=(parse_metadata_filter("priority>=3"),))
+    filters = SearchFilters(
+        entity_type=None, tag=None, metadata=(parse_metadata_filter("priority>=3"),), include_archived=False
+    )
     page = harness.run(None, mode="text", filters=filters)
     assert [hit.entity.title for hit in page.hits] == ["Alpha"]
 
@@ -184,7 +190,11 @@ def test_a_type_filter_narrows_the_vector_path(harness):
     harness.embed(ids["Alpha"], ["shared text"])
     harness.embed(ids["Beta"], ["shared text"])
 
-    page = harness.run("shared text", mode="vector", filters=SearchFilters(entity_type="note", tag=None, metadata=()))
+    page = harness.run(
+        "shared text",
+        mode="vector",
+        filters=SearchFilters(entity_type="note", tag=None, metadata=(), include_archived=False),
+    )
 
     assert [hit.entity.title for hit in page.hits] == ["Beta"]
 
@@ -208,12 +218,18 @@ def test_vector_modes_need_query_text(harness, mode):
 def test_a_tag_filter_is_refused_rather_than_dropped(harness, mode):
     """A filtered search that quietly returns unfiltered results is the worse failure."""
     with pytest.raises(ValueError, match="tag"):
-        harness.run("anything", mode=mode, filters=SearchFilters(entity_type=None, tag="urgent", metadata=()))
+        harness.run(
+            "anything",
+            mode=mode,
+            filters=SearchFilters(entity_type=None, tag="urgent", metadata=(), include_archived=False),
+        )
 
 
 @pytest.mark.parametrize("mode", ["vector", "hybrid"])
 def test_a_metadata_filter_is_refused_rather_than_dropped(harness, mode):
-    filters = SearchFilters(entity_type=None, tag=None, metadata=(parse_metadata_filter("priority>=3"),))
+    filters = SearchFilters(
+        entity_type=None, tag=None, metadata=(parse_metadata_filter("priority>=3"),), include_archived=False
+    )
     with pytest.raises(ValueError, match="metadata"):
         harness.run("anything", mode=mode, filters=filters)
 
@@ -281,3 +297,46 @@ def test_text_search_still_works_with_vectors_disabled(index_payload):
 def test_an_unknown_mode_raises(harness):
     with pytest.raises(ValueError, match="unknown search mode"):
         harness.run("anything", mode="telepathy")
+
+
+# -- archived ---------------------------------------------------------------
+
+ALL_DOCUMENTS = replace(NO_FILTERS, include_archived=True)
+
+
+@pytest.fixture
+def retired(harness):
+    """One current and one archived document on the same subject, both embedded."""
+    ids = harness.add(
+        note("New", content="shared text", metadata={"status": "active"}),
+        note("Old", content="shared text", metadata={"status": "archived"}),
+    )
+    for entity_id in ids.values():
+        harness.embed(entity_id, ["shared text"])
+    return harness
+
+
+@pytest.mark.parametrize("mode", ["text", "vector", "hybrid"])
+def test_archived_documents_are_left_out_and_counted(retired, mode):
+    page = retired.run("shared text", mode=mode)
+
+    assert [hit.entity.title for hit in page.hits] == ["New"]
+    assert (page.total, page.archived_left_out) == (1, 1)
+
+
+@pytest.mark.parametrize("mode", ["text", "vector", "hybrid"])
+def test_archived_documents_are_returned_on_request(retired, mode):
+    page = retired.run("shared text", mode=mode, filters=ALL_DOCUMENTS)
+
+    assert {hit.entity.title for hit in page.hits} == {"New", "Old"}
+    assert (page.total, page.archived_left_out) == (2, 0)
+
+
+@pytest.mark.parametrize("mode", ["text", "vector", "hybrid"])
+def test_only_archived_matches_still_say_so(harness, mode):
+    ids = harness.add(note("Old", content="shared text", metadata={"status": "archived"}))
+    harness.embed(ids["Old"], ["shared text"])
+
+    page = harness.run("shared text", mode=mode)
+
+    assert (page.hits, page.total, page.archived_left_out) == ([], 0, 1)

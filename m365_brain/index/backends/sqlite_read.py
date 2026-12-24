@@ -98,24 +98,31 @@ def _edges(conn: sqlite3.Connection, column: str, entity_ids: Sequence[int]) -> 
 
 
 def text_search(conn: sqlite3.Connection, query: TextQuery, config: SearchConfig) -> SearchPage:
-    clauses, params = _filter_clauses(query)
+    wanted, wanted_params = _filter_clauses(query)
+    clauses, params = _without_archived(query, wanted, wanted_params)
     offset = (query.page - 1) * query.page_size
 
     if query.fts is None:
         source = "FROM entity e"
         where = _where(clauses)
         total = _count(conn, f"SELECT COUNT(*) AS n {source} {where}", params)
+        found = _count(conn, f"SELECT COUNT(*) AS n {source} {_where(wanted)}", wanted_params)
         rows = conn.execute(
             f"SELECT {ENTITY_COLUMNS}, 0.0 AS rank, NULL AS snip {source} {where} "
             "ORDER BY e.updated_at DESC LIMIT ? OFFSET ?",
             (*params, query.page_size, offset),
         ).fetchall()
-        return _page(rows, total, query)
+        return _page(rows, total, found - total, query)
 
     source = "FROM search_index JOIN entity e ON e.id = search_index.rowid"
     where = _where(["search_index MATCH ?", *clauses])
     match_params = (query.fts, *params)
     total = _count(conn, f"SELECT COUNT(*) AS n {source} {where}", match_params)
+    found = _count(
+        conn,
+        f"SELECT COUNT(*) AS n {source} {_where(['search_index MATCH ?', *wanted])}",
+        (query.fts, *wanted_params),
+    )
 
     weights = config.bm25_weights
     snippet = config.snippet
@@ -132,7 +139,16 @@ def text_search(conn: sqlite3.Connection, query: TextQuery, config: SearchConfig
             offset,
         ),
     ).fetchall()
-    return _page(rows, total, query)
+    return _page(rows, total, found - total, query)
+
+
+def matching(conn: sqlite3.Connection, entity_ids: Sequence[int], metadata_filter: MetadataFilter) -> set[int]:
+    clause, params = _metadata_clause(metadata_filter)
+    placeholders = ",".join("?" * len(entity_ids))
+    rows = conn.execute(
+        f"SELECT e.id FROM entity e WHERE e.id IN ({placeholders}) AND {clause}", (*entity_ids, *params)
+    ).fetchall()
+    return {r["id"] for r in rows}
 
 
 def recent_entities(
@@ -176,9 +192,9 @@ def iter_indexed_text(conn: sqlite3.Connection) -> Iterator[tuple[int, str]]:
 # -- internals ------------------------------------------------------------
 
 
-def _page(rows: list[sqlite3.Row], total: int, query: TextQuery) -> SearchPage:
+def _page(rows: list[sqlite3.Row], total: int, archived_left_out: int, query: TextQuery) -> SearchPage:
     hits = [SearchHit(entity=_ref(r), score=abs(r["rank"]), snippet=r["snip"]) for r in rows]
-    return SearchPage(hits=hits, total=total, page=query.page, page_size=query.page_size)
+    return SearchPage(hits, total, archived_left_out, query.page, query.page_size)
 
 
 def _count(conn: sqlite3.Connection, sql: str, params: tuple[Any, ...]) -> int:
@@ -203,6 +219,16 @@ def _filter_clauses(query: TextQuery) -> tuple[list[str], tuple[Any, ...]]:
         clauses.append(clause)
         params.extend(values)
     return clauses, tuple(params)
+
+
+def _without_archived(
+    query: TextQuery, clauses: list[str], params: tuple[Any, ...]
+) -> tuple[list[str], tuple[Any, ...]]:
+    if query.archived is None:
+        return clauses, params
+    clause, values = _metadata_clause(query.archived)
+    # A document without the key compares as NULL, and `NOT NULL` would drop it too.
+    return [*clauses, f"NOT COALESCE({clause}, 0)"], (*params, *values)
 
 
 def _metadata_clause(metadata_filter: MetadataFilter) -> tuple[str, list[Any]]:

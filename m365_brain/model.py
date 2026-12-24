@@ -192,6 +192,7 @@ class SearchHit:
 class SearchPage:
     hits: list[SearchHit]
     total: int
+    archived_left_out: int  # matches hidden because they are archived; never part of `total`
     page: int
     page_size: int
 

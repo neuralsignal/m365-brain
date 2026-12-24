@@ -10,6 +10,10 @@ returns unfiltered results is worse than one that refuses.
 `index.vector.enabled: false` also raises, naming the key. Falling back to text
 search would answer a different question than the one asked and look like the
 vector index simply had nothing to say.
+
+Archived documents are left out of every mode unless `SearchFilters` asks for
+them, and `SearchPage.archived_left_out` counts them: an outdated document must
+not pass for a current one, nor an empty page for an empty corpus.
 """
 
 from __future__ import annotations
@@ -34,6 +38,7 @@ class SearchFilters:
     entity_type: str | None
     tag: str | None
     metadata: tuple[MetadataFilter, ...]
+    include_archived: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,7 +78,10 @@ def search(
     has nothing to measure distance from.
     """
     if request.mode == "text":
-        return backend.text_search(_text_query(request.text, request.filters, request.page, request.page_size))
+        archived = _archived_filter(config, request.filters)
+        return backend.text_search(
+            _text_query(request.text, request.filters, archived, request.page, request.page_size)
+        )
 
     if request.text is None:
         raise ValueError(f"{request.mode} search requires query text; there is nothing to embed")
@@ -91,12 +99,15 @@ def search(
 # -- text -----------------------------------------------------------------
 
 
-def _text_query(text: str | None, filters: SearchFilters, page: int, page_size: int) -> TextQuery:
+def _text_query(
+    text: str | None, filters: SearchFilters, archived: MetadataFilter | None, page: int, page_size: int
+) -> TextQuery:
     return TextQuery(
         fts=to_fts_query(text) if text else None,
         entity_type=filters.entity_type,
         tag=filters.tag,
         metadata=filters.metadata,
+        archived=archived,
         page=page,
         page_size=page_size,
     )
@@ -106,13 +117,15 @@ def _text_query(text: str | None, filters: SearchFilters, page: int, page_size: 
 
 
 def _vector_page(ctx: _SearchContext, page: int, page_size: int) -> SearchPage:
-    ranked = _vector_candidates(ctx)
+    candidates = _vector_candidates(ctx)
+    archived = _archived_ids(ctx, [entity.entity_id for entity, _distance in candidates])
+    ranked = [(entity, distance) for entity, distance in candidates if entity.entity_id not in archived]
     start = (page - 1) * page_size
     hits = [
         SearchHit(entity=entity, score=_similarity(distance), snippet=None)
         for entity, distance in ranked[start : start + page_size]
     ]
-    return SearchPage(hits=hits, total=len(ranked), page=page, page_size=page_size)
+    return SearchPage(hits, len(ranked), len(archived), page, page_size)
 
 
 def _vector_candidates(ctx: _SearchContext) -> list[tuple[EntityRef, float]]:
@@ -144,13 +157,16 @@ def _vector_candidates(ctx: _SearchContext) -> list[tuple[EntityRef, float]]:
 
 def _hybrid_page(ctx: _SearchContext, page: int, page_size: int) -> SearchPage:
     depth = ctx.config.search.vector_candidates
-    text_page = ctx.backend.text_search(_text_query(ctx.text, ctx.filters, page=1, page_size=depth))
+    # Archived documents are removed after fusion, so the count covers both lists once.
+    text_page = ctx.backend.text_search(_text_query(ctx.text, ctx.filters, archived=None, page=1, page_size=depth))
     text_ranked = [(hit.entity.entity_id, hit.score) for hit in text_page.hits]
     vector_ranked = [(entity.entity_id, distance) for entity, distance in _vector_candidates(ctx)]
 
-    fused = reciprocal_rank_fusion(
+    candidates = reciprocal_rank_fusion(
         text_ranked, vector_ranked, ctx.config.search.rrf_k, ctx.config.search.rrf_min_weight
     )
+    archived = _archived_ids(ctx, [entity_id for entity_id, _score in candidates])
+    fused = [(entity_id, score) for entity_id, score in candidates if entity_id not in archived]
     known: dict[int, SearchHit] = {hit.entity.entity_id: hit for hit in text_page.hits}
     hydrated = ctx.backend.hydrate([entity_id for entity_id, _score in fused if entity_id not in known])
 
@@ -160,7 +176,7 @@ def _hybrid_page(ctx: _SearchContext, page: int, page_size: int) -> SearchPage:
         for entity_id, score in fused[start : start + page_size]
         if entity_id in known or entity_id in hydrated
     ]
-    return SearchPage(hits=hits, total=len(fused), page=page, page_size=page_size)
+    return SearchPage(hits, len(fused), len(archived), page, page_size)
 
 
 def _fused_hit(entity_id: int, score: float, known: dict[int, SearchHit], hydrated: dict[int, EntityRef]) -> SearchHit:
@@ -168,6 +184,21 @@ def _fused_hit(entity_id: int, score: float, known: dict[int, SearchHit], hydrat
     if entity_id in known:
         return replace(known[entity_id], score=score)
     return SearchHit(entity=hydrated[entity_id], score=score, snippet=None)
+
+
+# -- archived -------------------------------------------------------------
+
+
+def _archived_filter(config: IndexConfig, filters: SearchFilters) -> MetadataFilter | None:
+    if filters.include_archived:
+        return None
+    archived = config.search.archived
+    return MetadataFilter(key=archived.key, op="eq", values=(archived.value,))
+
+
+def _archived_ids(ctx: _SearchContext, entity_ids: list[int]) -> set[int]:
+    archived = _archived_filter(ctx.config, ctx.filters)
+    return ctx.backend.matching(entity_ids, archived) if archived else set()
 
 
 # -- guards ---------------------------------------------------------------

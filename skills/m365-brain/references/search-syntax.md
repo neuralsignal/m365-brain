@@ -47,6 +47,14 @@ Filters apply to `text` search. `vector` and `hybrid` reject the ones they
 cannot honour, naming them — a filter silently ignored is a result set that
 looks narrower than it is.
 
+## Archived documents
+
+A document whose frontmatter carries `index.search.archived` (`status: archived`
+in the template) is left out in every mode. `archived_left_out` in the JSON, or
+the `-- left out:` line, says how many matched. For `text` it counts every
+match, for `vector` and `hybrid` the candidates. `--include-archived` returns
+them.
+
 ## Timeframes
 
 `index recent --timeframe` accepts a compact form or a spelled one:

@@ -84,6 +84,14 @@ class SnippetConfig(BaseModel):
     max_tokens: int
 
 
+class ArchivedConfig(BaseModel):
+    """The metadata key and value that mark a retired document."""
+
+    model_config = SECTION_MODEL_CONFIG
+    key: str
+    value: str
+
+
 class SearchConfig(BaseModel):
     model_config = SECTION_MODEL_CONFIG
     page_size: int
@@ -93,6 +101,7 @@ class SearchConfig(BaseModel):
     rrf_min_weight: float
     vector_candidates: int
     min_similarity: float
+    archived: ArchivedConfig
 
 
 class CatalogConfig(BaseModel):

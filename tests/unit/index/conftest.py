@@ -71,7 +71,7 @@ def a_relation(relation_type: str, to_name: str) -> Relation:
 
 
 def a_text_query(**fields: Any) -> TextQuery:
-    base = TextQuery(fts=None, entity_type=None, tag=None, metadata=(), page=1, page_size=20)
+    base = TextQuery(fts=None, entity_type=None, tag=None, metadata=(), archived=None, page=1, page_size=20)
     return replace(base, **fields)
 
 

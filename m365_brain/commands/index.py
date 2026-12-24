@@ -82,6 +82,7 @@ def _narrow(index: IndexConfig, names: tuple[str, ...]) -> list[IndexRoot]:
 @click.option("--type", "entity_type", type=str, default=None, help="Restrict to one entity type")
 @click.option("--tag", type=str, default=None, help="Restrict to one tag")
 @click.option("--field", "fields", multiple=True, help="Metadata filter, e.g. status=open (repeatable)")
+@click.option("--include-archived", is_flag=True, help="Also return documents marked as index.search.archived")
 @click.option(
     "--limit",
     type=int,
@@ -99,6 +100,7 @@ def search(
     entity_type: str | None,
     tag: str | None,
     fields: tuple[str, ...],
+    include_archived: bool,
     limit: int | None,
     page: int,
     as_json: bool,
@@ -115,6 +117,7 @@ def search(
         entity_type=entity_type,
         tag=tag,
         metadata=tuple(parse_metadata_filter(expression) for expression in fields),
+        include_archived=include_archived,
     )
     with open_workspace(config) as workspace:
         results = workspace.search(query, mode, filters, page, row_limit(config, limit))
@@ -125,6 +128,7 @@ def _emit_page(results: SearchPage, as_json: bool) -> None:
     hits = results.hits
     payload = {
         "page": results.page,
+        "archived_left_out": results.archived_left_out,
         "results": [
             {
                 "permalink": hit.entity.permalink,
@@ -138,14 +142,10 @@ def _emit_page(results: SearchPage, as_json: bool) -> None:
             for hit in hits
         ],
     }
-    emit_capped(
-        as_json,
-        payload,
-        len(hits),
-        results.total,
-        results.page_size,
-        [f"{hit.entity.permalink}\t{hit.entity.entity_type}\t{hit.entity.title}" for hit in hits],
-    )
+    lines = [f"{hit.entity.permalink}\t{hit.entity.entity_type}\t{hit.entity.title}" for hit in hits]
+    if results.archived_left_out:
+        lines.append(f"-- left out: {results.archived_left_out} archived, shown with --include-archived")
+    emit_capped(as_json, payload, len(hits), results.total, results.page_size, lines)
 
 
 @index_group.command("context")

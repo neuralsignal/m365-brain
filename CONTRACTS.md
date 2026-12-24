@@ -410,7 +410,7 @@ the root they hang off, so nothing is missing.
 | `config show` | `--json` | the effective merged config, secrets redacted | 0 / 3 |
 | `index sync` | `--root NAME` (repeatable) | indexed / skipped / pruned / errors / elapsed | 0 / 1 / 3 |
 | `index rebuild` | `--root NAME` · `--yes` (required) | same counters | 0 / 1 / 3 |
-| `index search` | `QUERY` · `--search-type text\|vector\|hybrid` · `--type` · `--tag` · `--field` · `--limit` (page size) · `--page` · `--json` | ranked results, with `total` / `returned` / `limit` | 0 / 3 |
+| `index search` | `QUERY` · `--search-type text\|vector\|hybrid` · `--type` · `--tag` · `--field` · `--include-archived` · `--limit` (page size) · `--page` · `--json` | ranked results, with `total` / `returned` / `limit` / `archived_left_out` | 0 / 3 |
 | `index context` | `ENTITY` \| `--permalink` · `--depth` · `--format text\|json` | entity, observations, edges | 0 / 3 |
 | `index recent` | `--timeframe` · `--type` (narrows the query, not the page) · `--limit` · `--json` | recently changed entities, with `total` / `returned` / `limit` | 0 / 3 |
 | `index paths` | `--json` | configured roots, database, and each extractor's inbox | 0 / 3 |
